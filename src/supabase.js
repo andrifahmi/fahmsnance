@@ -5,7 +5,7 @@ const SUPABASE_URL = 'https://ccjzbdlxtddcztwdighh.supabase.co';
 
 // Ganti teks ini dengan Publishable key dari Supabase.
 // Jangan gunakan Secret key.
-const SUPABASE_PUBLISHABLE_KEY = 'TEMPEL_PUBLISHABLE_KEY_DI_SINI';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_mZO-Le7UK48m7L7VjINq5g_Dnia4V6Q';
 
 export const supabase = createClient(
   SUPABASE_URL,
