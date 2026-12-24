@@ -1995,7 +1995,7 @@ const submitAmountModal = async (event) => {
         </label>
 
         <div className="amount-input-wrap">
-          <span>Rp</span>
+          <span></span>
           <input
             id="modal-amount"
             type="text"
@@ -2051,6 +2051,8 @@ const submitAmountModal = async (event) => {
     </main>
   );
 }
+
+
 
 
 
