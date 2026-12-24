@@ -1329,3 +1329,144 @@ progress::-webkit-progress-value {
     grid-column: 1 / -1;
   }
 }
+
+
+/* Modal input nominal Rupiah */
+.amount-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(12, 30, 40, .58);
+  backdrop-filter: blur(5px);
+}
+
+.amount-modal {
+  width: min(100%, 430px);
+  padding: 25px;
+  border: 1px solid #e8edef;
+  border-radius: 23px;
+  background: #fff;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .2);
+  animation: modal-appear .2s ease;
+}
+
+@keyframes modal-appear {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.amount-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.amount-modal-header h3 {
+  margin: 8px 0 0;
+  color: var(--navy);
+  font-size: 21px;
+}
+
+.amount-modal-close {
+  min-height: 36px !important;
+  width: 36px;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  background: #edf2f3 !important;
+  color: var(--navy) !important;
+  font-size: 24px !important;
+}
+
+.amount-modal-description {
+  margin: 15px 0 22px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.amount-modal form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.amount-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 0 16px;
+  border: 1.5px solid #dfe7e9;
+  border-radius: 14px;
+  background: #fbfcfc;
+}
+
+.amount-input-wrap:focus-within {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgba(21,149,104,.11);
+}
+
+.amount-input-wrap > span {
+  color: var(--green);
+  font-weight: 800;
+}
+
+.amount-input-wrap input {
+  min-width: 0;
+  min-height: 54px;
+  padding: 8px 0;
+  border: 0;
+  outline: 0;
+  box-shadow: none !important;
+  background: transparent;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: .3px;
+}
+
+.amount-modal-hint {
+  margin: 2px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.amount-modal-hint strong {
+  color: var(--navy);
+}
+
+.amount-modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.amount-modal-actions button {
+  min-height: 48px;
+  border-radius: 13px;
+}
+
+@media (max-width: 480px) {
+  .amount-modal {
+    padding: 21px;
+    border-radius: 20px;
+  }
+
+  .amount-modal-header h3 {
+    font-size: 19px;
+  }
+
+  .amount-input-wrap input {
+    font-size: 19px;
+  }
+}
