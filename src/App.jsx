@@ -63,6 +63,8 @@ export default function App() {
   const [receipt, setReceipt] = useState(null);
   const [ocrMessage, setOcrMessage] = useState('');
   const [notice, setNotice] = useState('');
+const [amountModal, setAmountModal] = useState(null);
+const [modalAmount, setModalAmount] = useState('');
 
   const [budgetForm, setBudgetForm] = useState({
     category_id: '',
@@ -574,42 +576,7 @@ export default function App() {
     Number(String(value ?? '').replace(/\D/g, ''));
 
   // Menambah setoran ke tabungan yang sudah ada.
-  const addSavingsDeposit = async (goal) => {
-    const input = window.prompt(
-      `Berapa setoran baru untuk "${goal.name}"? Masukkan nominal Rupiah:`
-    );
-
-    if (input === null || input.trim() === '') return;
-
-    const amount = parseAmount(input);
-
-    if (!amount || amount <= 0) {
-      setNotice('Nominal setoran tidak valid.');
-      return;
-    }
-
-    setBusy(true);
-
-    try {
-      const { error } = await supabase
-        .from('savings_goals')
-        .update({
-          saved_amount: Number(goal.saved_amount || 0) + amount,
-        })
-        .eq('id', goal.id)
-        .eq('family_id', familyId);
-
-      if (error) throw error;
-
-      setNotice(`Setoran ${money(amount)} berhasil ditambahkan.`);
-      await loadData();
-    } catch (error) {
-      setNotice(error.message || 'Gagal menambahkan setoran.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
+  
   // Mengedit target tabungan.
   const editGoal = async (goal) => {
     const name = window.prompt('Nama target:', goal.name);
@@ -671,31 +638,64 @@ export default function App() {
   };
 
   // Mencatat pembayaran utang atau penerimaan piutang.
-  const recordDebtPayment = async (debt) => {
-    const label = debt.type === 'debt'
-      ? 'Nominal cicilan yang dibayar'
-      : 'Nominal piutang yang diterima';
+    
+// Membuka modal setoran tabungan atau pembayaran.
+const openAmountModal = (mode, record) => {
+  setModalAmount('');
+  setAmountModal({ mode, record });
+};
 
-    const input = window.prompt(
-      `${label} untuk ${debt.person_name} (Rp):`
-    );
+// Menyimpan setoran atau pembayaran.
+const submitAmountModal = async (event) => {
+  event.preventDefault();
 
-    if (input === null || input.trim() === '') return;
+  if (!amountModal) return;
 
-    const payment = parseAmount(input);
-    const remaining = Number(debt.remaining_amount || 0);
+  const amount = Number(parseThousands(modalAmount));
 
-    if (!payment || payment <= 0) {
-      setNotice('Nominal pembayaran tidak valid.');
-      return;
+  if (!amount || amount <= 0) {
+    setNotice('Masukkan nominal yang valid.');
+    return;
+  }
+
+  const { mode, record } = amountModal;
+
+  if (mode === 'deposit') {
+    setBusy(true);
+
+    try {
+      const { error } = await supabase
+        .from('savings_goals')
+        .update({
+          saved_amount: Number(record.saved_amount || 0) + amount,
+        })
+        .eq('id', record.id)
+        .eq('family_id', familyId);
+
+      if (error) throw error;
+
+      setAmountModal(null);
+      setModalAmount('');
+      setNotice(`Setoran ${money(amount)} berhasil ditambahkan.`);
+      await loadData();
+    } catch (error) {
+      setNotice(error.message || 'Gagal menambahkan setoran.');
+    } finally {
+      setBusy(false);
     }
 
-    if (payment > remaining) {
+    return;
+  }
+
+  if (mode === 'payment') {
+    const remaining = Number(record.remaining_amount || 0);
+
+    if (amount > remaining) {
       setNotice('Nominal melebihi sisa utang/piutang.');
       return;
     }
 
-    const newRemaining = remaining - payment;
+    const newRemaining = remaining - amount;
 
     setBusy(true);
 
@@ -706,15 +706,17 @@ export default function App() {
           remaining_amount: newRemaining,
           status: newRemaining === 0 ? 'paid' : 'open',
         })
-        .eq('id', debt.id)
+        .eq('id', record.id)
         .eq('family_id', familyId);
 
       if (error) throw error;
 
+      setAmountModal(null);
+      setModalAmount('');
       setNotice(
         newRemaining === 0
           ? 'Utang/piutang sudah lunas!'
-          : `Pembayaran ${money(payment)} berhasil dicatat.`
+          : `Pembayaran ${money(amount)} berhasil dicatat.`
       );
 
       await loadData();
@@ -723,9 +725,9 @@ export default function App() {
     } finally {
       setBusy(false);
     }
-  };
-
-  // Mengedit data utang/piutang.
+  }
+};
+// Mengedit data utang/piutang.
   const editDebt = async (debt) => {
     const person = window.prompt('Nama orang:', debt.person_name);
     if (person === null) return;
@@ -1728,7 +1730,7 @@ export default function App() {
         <button
           type="button"
           disabled={busy}
-          onClick={() => addSavingsDeposit(goal)}
+          onClick={() => openAmountModal('deposit', goal)}
         >
           + Tambah Setoran
         </button>
@@ -1911,7 +1913,7 @@ export default function App() {
       <button
         type="button"
         disabled={busy || Number(item.remaining_amount) <= 0}
-        onClick={() => recordDebtPayment(item)}
+        onClick={() => openAmountModal('payment', item)}
       >
         {item.type === 'debt'
           ? 'Bayar Cicilan'
@@ -1949,11 +1951,107 @@ export default function App() {
         </>
       )}
 
+{amountModal && (
+  <div
+    className="amount-modal-overlay"
+    onClick={() => {
+      if (!busy) setAmountModal(null);
+    }}
+  >
+    <section
+      className="amount-modal"
+      onClick={(event) => event.stopPropagation()}
+    >
+      <div className="amount-modal-header">
+        <div>
+          <span className="eyebrow">CATAT KEUANGAN</span>
+          <h3>
+            {amountModal.mode === 'deposit'
+              ? 'Tambah Setoran'
+              : amountModal.record.type === 'debt'
+                ? 'Bayar Cicilan'
+                : 'Catat Penerimaan'}
+          </h3>
+        </div>
+
+        <button
+          type="button"
+          className="amount-modal-close"
+          disabled={busy}
+          onClick={() => setAmountModal(null)}
+        >
+          ×
+        </button>
+      </div>
+
+      <p className="amount-modal-description">
+        {amountModal.record.name ||
+          amountModal.record.person_name}
+      </p>
+
+      <form onSubmit={submitAmountModal}>
+        <label htmlFor="modal-amount">
+          Nominal (Rp)
+        </label>
+
+        <div className="amount-input-wrap">
+          <span>Rp</span>
+          <input
+            id="modal-amount"
+            type="text"
+            inputMode="numeric"
+            autoFocus
+            required
+            placeholder="0"
+            value={formatThousands(modalAmount)}
+            onChange={(event) =>
+              setModalAmount(parseThousands(event.target.value))
+            }
+          />
+        </div>
+
+        {amountModal.mode === 'deposit' ? (
+          <p className="amount-modal-hint">
+            Saldo terkumpul saat ini:{' '}
+            <strong>
+              {money(amountModal.record.saved_amount)}
+            </strong>
+          </p>
+        ) : (
+          <p className="amount-modal-hint">
+            Sisa tagihan saat ini:{' '}
+            <strong>
+              {money(amountModal.record.remaining_amount)}
+            </strong>
+          </p>
+        )}
+
+        <div className="amount-modal-actions">
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={() => setAmountModal(null)}
+          >
+            Batal
+          </button>
+
+          <button type="submit" disabled={busy}>
+            {busy ? 'Menyimpan…' : 'Simpan'}
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+)}
+
       <footer className="app-footer">
         <span>Ruang keuangan keluarga · Family Finance</span>
       </footer>
     </main>
   );
 }
+
+
 
 
