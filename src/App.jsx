@@ -1441,17 +1441,19 @@ const submitAmountModal = async (event) => {
                   </span>
                 </div>
 
-                <div className="record-actions">
-                  <strong className={item.type === 'income' ? 'income' : 'expense'}>
-                    {money(item.amount)}
-                  </strong>
-                  <button
-                    className="danger small-button"
-                    onClick={() => deleteTransaction(item.id)}
-                  >
-                    Hapus
-                  </button>
-                </div>
+                <div className="transaction-actions">
+  <strong className={item.type === 'income' ? 'income' : 'expense'}>
+    {item.type === 'income' ? '+' : '−'}{money(item.amount)}
+  </strong>
+
+  <button
+    type="button"
+    className="danger small-button"
+    onClick={() => deleteTransaction(item.id)}
+  >
+    Hapus
+  </button>
+</div>
               </div>
             ))}
 
@@ -2051,6 +2053,8 @@ const submitAmountModal = async (event) => {
     </main>
   );
 }
+
+
 
 
 
