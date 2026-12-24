@@ -569,6 +569,231 @@ export default function App() {
     }
   };
 
+  // Mengubah nominal berformat titik menjadi angka.
+  const parseAmount = (value) =>
+    Number(String(value ?? '').replace(/\D/g, ''));
+
+  // Menambah setoran ke tabungan yang sudah ada.
+  const addSavingsDeposit = async (goal) => {
+    const input = window.prompt(
+      `Berapa setoran baru untuk "${goal.name}"? Masukkan nominal Rupiah:`
+    );
+
+    if (input === null || input.trim() === '') return;
+
+    const amount = parseAmount(input);
+
+    if (!amount || amount <= 0) {
+      setNotice('Nominal setoran tidak valid.');
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const { error } = await supabase
+        .from('savings_goals')
+        .update({
+          saved_amount: Number(goal.saved_amount || 0) + amount,
+        })
+        .eq('id', goal.id)
+        .eq('family_id', familyId);
+
+      if (error) throw error;
+
+      setNotice(`Setoran ${money(amount)} berhasil ditambahkan.`);
+      await loadData();
+    } catch (error) {
+      setNotice(error.message || 'Gagal menambahkan setoran.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Mengedit target tabungan.
+  const editGoal = async (goal) => {
+    const name = window.prompt('Nama target:', goal.name);
+    if (name === null) return;
+
+    const target = window.prompt(
+      'Nominal target (Rp):',
+      String(goal.target_amount)
+    );
+    if (target === null) return;
+
+    const saved = window.prompt(
+      'Jumlah terkumpul (Rp):',
+      String(goal.saved_amount || 0)
+    );
+    if (saved === null) return;
+
+    const targetDate = window.prompt(
+      'Tanggal target (YYYY-MM-DD), kosongkan jika tidak ada:',
+      goal.target_date || ''
+    );
+    if (targetDate === null) return;
+
+    const targetAmount = parseAmount(target);
+    const savedAmount = parseAmount(saved);
+
+    if (
+      !name.trim() ||
+      targetAmount <= 0 ||
+      savedAmount < 0
+    ) {
+      setNotice('Data target tabungan tidak valid.');
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const { error } = await supabase
+        .from('savings_goals')
+        .update({
+          name: name.trim(),
+          target_amount: targetAmount,
+          saved_amount: savedAmount,
+          target_date: targetDate.trim() || null,
+        })
+        .eq('id', goal.id)
+        .eq('family_id', familyId);
+
+      if (error) throw error;
+
+      setNotice('Target tabungan berhasil diperbarui.');
+      await loadData();
+    } catch (error) {
+      setNotice(error.message || 'Gagal mengedit target tabungan.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Mencatat pembayaran utang atau penerimaan piutang.
+  const recordDebtPayment = async (debt) => {
+    const label = debt.type === 'debt'
+      ? 'Nominal cicilan yang dibayar'
+      : 'Nominal piutang yang diterima';
+
+    const input = window.prompt(
+      `${label} untuk ${debt.person_name} (Rp):`
+    );
+
+    if (input === null || input.trim() === '') return;
+
+    const payment = parseAmount(input);
+    const remaining = Number(debt.remaining_amount || 0);
+
+    if (!payment || payment <= 0) {
+      setNotice('Nominal pembayaran tidak valid.');
+      return;
+    }
+
+    if (payment > remaining) {
+      setNotice('Nominal melebihi sisa utang/piutang.');
+      return;
+    }
+
+    const newRemaining = remaining - payment;
+
+    setBusy(true);
+
+    try {
+      const { error } = await supabase
+        .from('debts')
+        .update({
+          remaining_amount: newRemaining,
+          status: newRemaining === 0 ? 'paid' : 'open',
+        })
+        .eq('id', debt.id)
+        .eq('family_id', familyId);
+
+      if (error) throw error;
+
+      setNotice(
+        newRemaining === 0
+          ? 'Utang/piutang sudah lunas!'
+          : `Pembayaran ${money(payment)} berhasil dicatat.`
+      );
+
+      await loadData();
+    } catch (error) {
+      setNotice(error.message || 'Gagal mencatat pembayaran.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Mengedit data utang/piutang.
+  const editDebt = async (debt) => {
+    const person = window.prompt('Nama orang:', debt.person_name);
+    if (person === null) return;
+
+    const amount = window.prompt(
+      'Nominal awal (Rp):',
+      String(debt.amount)
+    );
+    if (amount === null) return;
+
+    const remaining = window.prompt(
+      'Sisa utang/piutang (Rp):',
+      String(debt.remaining_amount)
+    );
+    if (remaining === null) return;
+
+    const description = window.prompt(
+      'Keterangan:',
+      debt.description || ''
+    );
+    if (description === null) return;
+
+    const dueDate = window.prompt(
+      'Jatuh tempo (YYYY-MM-DD), kosongkan jika tidak ada:',
+      debt.due_date || ''
+    );
+    if (dueDate === null) return;
+
+    const amountValue = parseAmount(amount);
+    const remainingValue = parseAmount(remaining);
+
+    if (
+      !person.trim() ||
+      amountValue <= 0 ||
+      remainingValue < 0 ||
+      remainingValue > amountValue
+    ) {
+      setNotice('Data utang/piutang tidak valid.');
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const { error } = await supabase
+        .from('debts')
+        .update({
+          person_name: person.trim(),
+          amount: amountValue,
+          remaining_amount: remainingValue,
+          description: description.trim() || null,
+          due_date: dueDate.trim() || null,
+          status: remainingValue === 0 ? 'paid' : 'open',
+        })
+        .eq('id', debt.id)
+        .eq('family_id', familyId);
+
+      if (error) throw error;
+
+      setNotice('Data utang/piutang berhasil diperbarui.');
+      await loadData();
+    } catch (error) {
+      setNotice(error.message || 'Gagal mengedit utang/piutang.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const removeRecord = async (table, id) => {
     if (!confirm('Yakin ingin menghapus data ini?')) return;
 
@@ -1473,36 +1698,62 @@ export default function App() {
           <section className="panel">
             <h3>Target tabungan keluarga</h3>
 
-            {goals.map((goal) => {
-              const percent = goal.target_amount
-                ? Math.min(
-                    100,
-                    Number(goal.saved_amount) /
-                      Number(goal.target_amount) * 100
-                  )
-                : 0;
+           
+{goals.map((goal) => {
+  const target = Number(goal.target_amount || 0);
+  const saved = Number(goal.saved_amount || 0);
+  const percent = target
+    ? Math.min(100, saved / target * 100)
+    : 0;
 
-              return (
-                <div className="goal-item" key={goal.id}>
-                  <div className="record-row">
-                    <strong>{goal.name}</strong>
-                    <button
-                      className="danger small-button"
-                      onClick={() => removeRecord('savings_goals', goal.id)}
-                    >
-                      Hapus
-                    </button>
-                  </div>
+  return (
+    <div className="goal-item" key={goal.id}>
+      <div className="record-row">
+        <strong>{goal.name}</strong>
+        <strong>{Math.round(percent)}%</strong>
+      </div>
 
-                  <p>
-                    {money(goal.saved_amount)} dari {money(goal.target_amount)}
-                  </p>
+      <p>
+        {money(saved)} dari {money(target)}
+      </p>
 
-                  <progress value={percent} max="100" />
-                  <small>{Math.round(percent)}% tercapai</small>
-                </div>
-              );
-            })}
+      <progress value={percent} max="100" />
+      <small>{Math.round(percent)}% tercapai</small>
+
+      {goal.target_date && (
+        <small>Target tanggal: {goal.target_date}</small>
+      )}
+
+      <div className="record-actions">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => addSavingsDeposit(goal)}
+        >
+          + Tambah Setoran
+        </button>
+
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy}
+          onClick={() => editGoal(goal)}
+        >
+          Edit
+        </button>
+
+        <button
+          type="button"
+          className="danger small-button"
+          disabled={busy}
+          onClick={() => removeRecord('savings_goals', goal.id)}
+        >
+          Hapus
+        </button>
+      </div>
+    </div>
+  );
+})}
 
             {!goals.length && (
               <p className="empty-state">Belum ada target tabungan.</p>
@@ -1624,28 +1875,71 @@ export default function App() {
           <section className="panel">
             <h3>Daftar utang/piutang</h3>
 
-            {debts.map((item) => (
-              <div className="record-row" key={item.id}>
-                <div>
-                  <strong>{item.person_name}</strong>
-                  <small>
-                    {item.type === 'debt' ? 'Utang' : 'Piutang'}
-                    {' · Sisa '}{money(item.remaining_amount)}
-                  </small>
-                </div>
 
-                <div className="record-actions">
-                  <strong>{money(item.amount)}</strong>
-                  <button
-                    className="danger small-button"
-                    onClick={() => removeRecord('debts', item.id)}
-                  >
-                    Hapus
-                  </button>
-                </div>
-              </div>
-            ))}
 
+{debts.map((item) => (
+  <div className="goal-item" key={item.id}>
+    <div className="record-row">
+      <div>
+        <strong>{item.person_name}</strong>
+        <small>
+          {item.type === 'debt'
+            ? 'Utang keluarga'
+            : 'Piutang keluarga'}
+        </small>
+      </div>
+
+      <strong>
+        {Number(item.remaining_amount) === 0
+          ? 'Lunas'
+          : 'Belum lunas'}
+      </strong>
+    </div>
+
+    <p>Nominal awal: {money(item.amount)}</p>
+    <p>Sisa: {money(item.remaining_amount)}</p>
+
+    {item.description && (
+      <small>Keterangan: {item.description}</small>
+    )}
+
+    {item.due_date && (
+      <small>Jatuh tempo: {item.due_date}</small>
+    )}
+
+    <div className="record-actions">
+      <button
+        type="button"
+        disabled={busy || Number(item.remaining_amount) <= 0}
+        onClick={() => recordDebtPayment(item)}
+      >
+        {item.type === 'debt'
+          ? 'Bayar Cicilan'
+          : 'Catat Penerimaan'}
+      </button>
+
+      <button
+        type="button"
+        className="secondary"
+        disabled={busy}
+        onClick={() => editDebt(item)}
+      >
+        Edit
+      </button>
+
+      <button
+        type="button"
+        className="danger small-button"
+        disabled={busy}
+        onClick={() => removeRecord('debts', item.id)}
+      >
+        Hapus
+      </button>
+    </div>
+  </div>
+))}
+
+           
             {!debts.length && (
               <p className="empty-state">
                 Belum ada catatan utang/piutang.
@@ -1661,3 +1955,5 @@ export default function App() {
     </main>
   );
 }
+
+
