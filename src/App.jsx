@@ -1722,7 +1722,7 @@ const submitAmountModal = async (event) => {
       </p>
 
       <progress value={percent} max="100" />
-      <small>{Math.round(percent)}% tercapai</small>
+      <small>{Math.round(percent)}% tercapai  · </small>
 
       {goal.target_date && (
         <small>Target tanggal: {goal.target_date}</small>
@@ -2053,6 +2053,8 @@ const submitAmountModal = async (event) => {
     </main>
   );
 }
+
+
 
 
 
