@@ -10,6 +10,14 @@ const money = (value) =>
     maximumFractionDigits: 0,
   }).format(Number(value || 0));
 
+const formatThousands = (value) => {
+  const digits = String(value ?? '').replace(/\D/g, '');
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+};
+
+const parseThousands = (value) =>
+  String(value ?? '').replace(/\D/g, '');
+
 const today = () => new Date().toISOString().slice(0, 10);
 const currentMonth = () => today().slice(0, 7);
 
@@ -517,10 +525,6 @@ export default function App() {
         <div className="login-decoration decoration-one" />
         <div className="login-decoration decoration-two" />
         <section className="login-panel">
-          <div className="login-brand">
-            <div className="brand-mark">F</div>
-            <span>FAMILY FINANCE</span>
-          </div>
           <div className="login-illustration">✦</div>
           <p className="eyebrow">WELCOME HOME</p>
           <h1>Keuangan keluarga,<br />lebih teratur.</h1>
@@ -553,18 +557,9 @@ export default function App() {
   return (
     <main className="app-shell">
       <header className="app-header">
-        <div className="brand-lockup">
-          <div className="brand-mark">F</div>
-          <div>
-            <span className="brand-overline">RUANG KELUARGA</span>
-            <h1>Family Finance</h1>
-          </div>
-        </div>
-        <div className="header-actions">
-          <span className="sync-indicator"><i /> Tersinkron</span>
-          <button className="logout-button" onClick={logout}>Keluar ↗</button>
-        </div>
-      </header>
+  <h1>Family Finance</h1>
+  <button className="logout-button" onClick={logout}>Keluar</button>
+</header>
 
       {notice && (
         <div className="notice">
@@ -997,8 +992,7 @@ export default function App() {
       )}
 
       <footer className="app-footer">
-        <span>Family Finance</span>
-        <span>Ruang keuangan keluarga · Data tersimpan di Supabase</span>
+        <span>Ruang keuangan keluarga · Family Finance</span>
       </footer>
     </main>
   );
