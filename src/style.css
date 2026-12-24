@@ -1180,3 +1180,78 @@ progress::-webkit-progress-value {
   }
 }
 
+
+/* Header sederhana */
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+
+/* Kartu angka dashboard */
+.dashboard-quick-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
+}
+
+.quick-stat {
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 24px;
+  overflow: hidden;
+}
+
+.quick-stat-content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.quick-stat-content span {
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.quick-stat-content strong {
+  display: block;
+  font-size: clamp(0.95rem, 3.5vw, 1.25rem);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .dashboard-quick-stats {
+    gap: 10px;
+  }
+
+  .quick-stat {
+    padding: 15px 12px;
+    gap: 9px;
+  }
+
+  .quick-stat .stat-icon {
+    flex-shrink: 0;
+  }
+
+  .quick-stat-content span {
+    font-size: 0.78rem;
+  }
+
+  .quick-stat-content strong {
+    font-size: clamp(0.85rem, 3.4vw, 1.05rem);
+  }
+}
