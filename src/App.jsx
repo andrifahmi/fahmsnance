@@ -1,46 +1,1028 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {Home, ArrowLeftRight, ChartPie, Wallet, PiggyBank, HandCoins, Settings, Plus, Camera, X, Check, Trash2, Download, Upload, Users, ReceiptText, Lock, ChevronDown} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Tesseract from 'tesseract.js';
+import { supabase } from './supabase';
 
-const money = n => new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(Number(n||0));
-const today = () => new Date().toISOString().slice(0,10);
-const seed = {
-  members:['Ayah','Ibu','Anak 1','Anak 2','Keluarga'],
-  categories:['Gaji','Bonus','Belanja dapur','Makan & minum','Transportasi','Pendidikan','Kesehatan','Kebutuhan anak','Tagihan','Hiburan','Lainnya'],
-  transactions:[], budgets:[], goals:[], debts:[]
+const money = (value) =>
+  new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(Number(value || 0));
+
+const today = () => new Date().toISOString().slice(0, 10);
+const currentMonth = () => today().slice(0, 7);
+
+const initialTransaction = {
+  type: 'expense',
+  amount: '',
+  date: today(),
+  category_id: '',
+  member_id: '',
+  description: '',
 };
-function read(){try{return {...seed,...JSON.parse(localStorage.getItem('ff-data')||'{}')}}catch{return seed}}
-export default function App(){
- const [db,setDb]=useState(read),[tab,setTab]=useState('home'),[modal,setModal]=useState(false),[toast,setToast]=useState(''),[month,setMonth]=useState(today().slice(0,7));
- const [form,setForm]=useState({type:'expense',amount:'',date:today(),category:'Belanja dapur',member:'Keluarga',note:''});
- const [ocrBusy,setOcrBusy]=useState(false),[ocrText,setOcrText]=useState(''),[pin,setPin]=useState(localStorage.getItem('ff-pin')||''),[pinEntry,setPinEntry]=useState(''),[locked,setLocked]=useState(!sessionStorage.getItem('ff-unlocked') && !!localStorage.getItem('ff-pin'));
- const fileRef=useRef();
- useEffect(()=>{localStorage.setItem('ff-data',JSON.stringify(db))},[db]);
- useEffect(()=>{if(toast){const t=setTimeout(()=>setToast(''),2600);return()=>clearTimeout(t)}},[toast]);
- const tx=db.transactions.filter(t=>t.date?.startsWith(month));
- const income=tx.filter(t=>t.type==='income').reduce((s,t)=>s+Number(t.amount),0);
- const expense=tx.filter(t=>t.type==='expense').reduce((s,t)=>s+Number(t.amount),0);
- const balance=db.transactions.reduce((s,t)=>s+(t.type==='income'?1:-1)*Number(t.amount),0);
- const save=()=>{if(!form.amount||Number(form.amount)<=0){setToast('Masukkan nominal yang valid');return}setDb(d=>({...d,transactions:[{...form,id:crypto.randomUUID(),amount:Number(form.amount)} ,...d.transactions]}));setModal(false);setForm({...form,amount:'',note:''});setOcrText('');setToast('Transaksi tersimpan')};
- async function scan(file){if(!file)return;setOcrBusy(true);setToast('Membaca struk…');try{const r=await Tesseract.recognize(file,'ind+eng');const text=r.data.text;setOcrText(text);const lines=text.split('\\n').map(x=>x.trim()).filter(Boolean);const amounts=lines.flatMap(line=>{const m=line.match(/(?:Rp\\s*)?([0-9][0-9.,]{2,})/g)||[];return m.map(v=>Number(v.replace(/[^0-9]/g,''))).filter(v=>v>1000)});if(amounts.length){setForm(f=>({...f,amount:String(Math.max(...amounts))}));}const shop=lines.find(x=>/[A-Za-z]{3,}/.test(x));if(shop)setForm(f=>({...f,note:`Struk: ${shop.slice(0,60)}`}));setToast('OCR selesai. Periksa nominal sebelum simpan.')}catch(e){setToast('OCR gagal. Isi nominal secara manual.')}finally{setOcrBusy(false)}}
- function exportData(){const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`family-finance-${today()}.json`;a.click();URL.revokeObjectURL(a.href)}
- function importData(file){const r=new FileReader();r.onload=()=>{try{setDb({...seed,...JSON.parse(r.result)});setToast('Data berhasil dipulihkan')}catch{setToast('File tidak valid')}};r.readAsText(file)}
- function addBudget(){const cat=prompt('Nama kategori anggaran?');if(!cat)return;const amount=Number(prompt('Batas anggaran (Rupiah)?'));if(amount>0)setDb(d=>({...d,budgets:[...d.budgets.filter(x=>x.category!==cat),{category:cat,amount,month}]}))}
- function addGoal(){const name=prompt('Nama target tabungan?');if(!name)return;const target=Number(prompt('Target Rupiah?'));if(target>0)setDb(d=>({...d,goals:[...d.goals,{id:crypto.randomUUID(),name,target,saved:0}]}))}
- function addDebt(){const person=prompt('Nama pihak (orang/lembaga)?');if(!person)return;const amount=Number(prompt('Nominal utang/piutang?'));if(amount>0)setDb(d=>({...d,debts:[...d.debts,{id:crypto.randomUUID(),person,amount,status:'Belum lunas'}]}))}
- if(locked)return <main className="lock"><div className="brandIcon"><Lock/></div><h1>Family Finance</h1><p>Masukkan PIN keluarga</p><input inputMode="numeric" type="password" value={pinEntry} onChange={e=>setPinEntry(e.target.value)} placeholder="PIN" maxLength="8"/><button onClick={()=>{if(pinEntry===pin){sessionStorage.setItem('ff-unlocked','1');setLocked(false)}else setToast('PIN salah')}}>Masuk</button>{toast&&<small>{toast}</small>}</main>;
- return <div className="app">
-  <header><div><span className="eyebrow">KEUANGAN KELUARGA</span><h1>Family Finance</h1></div><button className="iconBtn" onClick={()=>setTab('settings')}><Settings/></button></header>
-  {tab==='home'&&<><section className="hero"><div className="eyebrow light">SALDO TERCATAT</div><div className="balance">{money(balance)}</div><div className="stats"><div><span>↑ Pemasukan</span><b>{money(income)}</b></div><div><span>↓ Pengeluaran</span><b>{money(expense)}</b></div></div></section><div className="month"><button onClick={()=>setMonth(m=>{let d=new Date(m+'-01');d.setMonth(d.getMonth()-1);return d.toISOString().slice(0,7)})}>‹</button><b>{new Date(month+'-01').toLocaleDateString('id-ID',{month:'long',year:'numeric'})}</b><button onClick={()=>setMonth(m=>{let d=new Date(m+'-01');d.setMonth(d.getMonth()+1);return d.toISOString().slice(0,7)})}>›</button></div><div className="quick"><button onClick={()=>{setForm(f=>({...f,type:'income'}));setModal(true)}}><Plus/> Pemasukan</button><button onClick={()=>{setForm(f=>({...f,type:'expense'}));setModal(true)}}><Plus/> Pengeluaran</button></div><section className="section"><div className="sectionHead"><h2>Transaksi terbaru</h2><button className="textBtn" onClick={()=>setTab('transactions')}>Lihat semua</button></div><Transactions items={tx.slice(0,6)} onDelete={id=>setDb(d=>({...d,transactions:d.transactions.filter(t=>t.id!==id)}))}/></section></>}
-  {tab==='transactions'&&<section className="section page"><div className="sectionHead"><h2>Semua transaksi</h2><button className="primary small" onClick={()=>setModal(true)}><Plus size={16}/> Tambah</button></div><Transactions items={tx} onDelete={id=>setDb(d=>({...d,transactions:d.transactions.filter(t=>t.id!==id)}))}/></section>}
-  {tab==='reports'&&<section className="section page"><h2>Laporan bulanan</h2><div className="reportCards"><div><span>Pemasukan</span><b className="green">{money(income)}</b></div><div><span>Pengeluaran</span><b className="red">{money(expense)}</b></div></div><h3>Pengeluaran per anggota</h3>{db.members.map(m=>{const n=tx.filter(t=>t.type==='expense'&&t.member===m).reduce((s,t)=>s+Number(t.amount),0);return <div className="barRow" key={m}><span>{m}</span><b>{money(n)}</b><div className="bar"><i style={{width:`${expense?Math.min(100,n/expense*100):0}%`}}/></div></div>})}<h3>Pengeluaran per kategori</h3>{db.categories.map(c=>{const n=tx.filter(t=>t.type==='expense'&&t.category===c).reduce((s,t)=>s+Number(t.amount),0);return n>0?<div className="listRow" key={c}><span>{c}</span><b>{money(n)}</b></div>:null})}</section>}
-  {tab==='budget'&&<section className="section page"><div className="sectionHead"><h2>Anggaran bulanan</h2><button className="primary small" onClick={addBudget}><Plus size={16}/> Buat</button></div>{db.budgets.filter(b=>b.month===month).map(b=>{const used=tx.filter(t=>t.type==='expense'&&t.category===b.category).reduce((s,t)=>s+Number(t.amount),0);return <div className="budget" key={b.category}><div className="listRow"><b>{b.category}</b><span>{money(used)} / {money(b.amount)}</span></div><div className="bar"><i className={used>b.amount?'over':''} style={{width:`${Math.min(100,used/b.amount*100)}%`}}/></div></div>})}{!db.budgets.length&&<p className="muted">Belum ada anggaran. Tekan Buat untuk mulai.</p>}</section>}
-  {tab==='goals'&&<section className="section page"><div className="sectionHead"><h2>Target tabungan</h2><button className="primary small" onClick={addGoal}><Plus size={16}/> Target</button></div>{db.goals.map(g=><div className="budget" key={g.id}><b>{g.name}</b><div className="listRow"><span>{money(g.saved)} terkumpul</span><span>{money(g.target)}</span></div><div className="bar"><i style={{width:`${Math.min(100,g.saved/g.target*100)}%`}}/></div><button className="textBtn" onClick={()=>{const n=Number(prompt('Tambah tabungan berapa?', '0'));if(n>0)setDb(d=>({...d,goals:d.goals.map(x=>x.id===g.id?{...x,saved:x.saved+n}:x)}))}}>+ Tambah tabungan</button></div>)}</section>}
-  {tab==='debts'&&<section className="section page"><div className="sectionHead"><h2>Utang & piutang</h2><button className="primary small" onClick={addDebt}><Plus size={16}/> Catat</button></div>{db.debts.map(d=><div className="listRow" key={d.id}><span>{d.person}<small>{d.status}</small></span><b>{money(d.amount)}</b></div>)}</section>}
-  {tab==='settings'&&<section className="section page"><h2>Pengaturan keluarga</h2><h3>Menu keluarga</h3><button className="outline full" onClick={()=>setTab('goals')}><PiggyBank size={16}/> Target tabungan</button><button className="outline full" onClick={()=>setTab('debts')}><HandCoins size={16}/> Utang & piutang</button><h3>Anggota keluarga</h3>{db.members.map(m=><div className="listRow" key={m}>{m}</div>)}<button className="outline full" onClick={()=>{const m=prompt('Nama anggota baru?');if(m)setDb(d=>({...d,members:[...d.members,m]}))}}>+ Tambah anggota</button><h3>PIN keluarga</h3><p className="muted">PIN hanya mengunci aplikasi pada perangkat ini. Jangan gunakan PIN sebagai pengganti keamanan sinkronisasi online.</p><button className="outline full" onClick={()=>{const p=prompt('Buat PIN keluarga (4-8 angka)');if(p&&/^\\d{4,8}$/.test(p)){localStorage.setItem('ff-pin',p);setPin(p);setToast('PIN disimpan di perangkat ini')}}}>Atur PIN</button><h3>Backup & pemulihan</h3><button className="outline full" onClick={exportData}><Download size={16}/> Ekspor data JSON</button><label className="outline full fileLabel"><Upload size={16}/> Impor backup JSON<input type="file" accept=".json,application/json" onChange={e=>e.target.files[0]&&importData(e.target.files[0])}/></label><p className="warning">Versi awal menyimpan data di browser/perangkat ini. Untuk akses bersama antar-HP, perlu menghubungkan database Supabase pada tahap konfigurasi berikutnya.</p></section>}
-  <nav>{[[Home,'home','Home'],[ArrowLeftRight,'transactions','Transaksi'],[ChartPie,'reports','Laporan'],[Wallet,'budget','Budget'],[Settings,'settings','Lainnya']].map(([I,k,l])=><button className={tab===k?'active':''} key={k} onClick={()=>setTab(k)}><I size={20}/><span>{l}</span></button>)}</nav>
-  {modal&&<div className="overlay" onClick={()=>setModal(false)}><div className="sheet" onClick={e=>e.stopPropagation()}><div className="sheetHead"><h2>Tambah transaksi</h2><button className="iconBtn" onClick={()=>setModal(false)}><X/></button></div><div className="toggle"><button className={form.type==='expense'?'selected':''} onClick={()=>setForm(f=>({...f,type:'expense'}))}>Pengeluaran</button><button className={form.type==='income'?'selected':''} onClick={()=>setForm(f=>({...f,type:'income'}))}>Pemasukan</button></div><label>Nominal (Rp)<input type="number" inputMode="numeric" placeholder="0" value={form.amount} onChange={e=>setForm(f=>({...f,amount:e.target.value}))}/></label><div className="two"><label>Tanggal<input type="date" value={form.date} onChange={e=>setForm(f=>({...f,date:e.target.value}))}/></label><label>Anggota<select value={form.member} onChange={e=>setForm(f=>({...f,member:e.target.value}))}>{db.members.map(m=><option key={m}>{m}</option>)}</select></label></div><label>Kategori<select value={form.category} onChange={e=>setForm(f=>({...f,category:e.target.value}))}>{db.categories.map(c=><option key={c}>{c}</option>)}</select></label><label>Catatan<input value={form.note} onChange={e=>setForm(f=>({...f,note:e.target.value}))} placeholder="Contoh: belanja mingguan"/></label><input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={e=>scan(e.target.files[0])}/><button className="outline full" onClick={()=>fileRef.current.click()}><Camera size={18}/> {ocrBusy?'Membaca struk…':'Upload foto struk & baca otomatis'}</button>{ocrText&&<details><summary>Hasil teks OCR (periksa)</summary><pre>{ocrText.slice(0,1600)}</pre></details>}<button className="primary full" onClick={save}><Check size={18}/> Simpan transaksi</button></div></div>}
-  {toast&&<div className="toast">{toast}</div>}
- </div>
+
+export default function App() {
+  const [session, setSession] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [pin, setPin] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const [familyId, setFamilyId] = useState(null);
+  const [members, setMembers] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [budgets, setBudgets] = useState([]);
+  const [goals, setGoals] = useState([]);
+  const [debts, setDebts] = useState([]);
+
+  const [tab, setTab] = useState('home');
+  const [month, setMonth] = useState(currentMonth());
+  const [form, setForm] = useState(initialTransaction);
+  const [receipt, setReceipt] = useState(null);
+  const [ocrMessage, setOcrMessage] = useState('');
+  const [notice, setNotice] = useState('');
+  const [budgetForm, setBudgetForm] = useState({
+    category_id: '',
+    amount: '',
+  });
+  const [goalForm, setGoalForm] = useState({
+    name: '',
+    target_amount: '',
+    saved_amount: '',
+    target_date: '',
+  });
+  const [debtForm, setDebtForm] = useState({
+    person_name: '',
+    type: 'debt',
+    amount: '',
+    remaining_amount: '',
+    description: '',
+    due_date: '',
+  });
+
+  // Periksa sesi login yang tersimpan di perangkat.
+  useEffect(() => {
+    let active = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (active) {
+        setSession(data.session);
+        setCheckingSession(false);
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, nextSession) => {
+        setSession(nextSession);
+      }
+    );
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const loadData = useCallback(async () => {
+    if (!session) return;
+
+    setBusy(true);
+    setNotice('');
+
+    try {
+      // Cari keluarga yang terhubung ke akun login.
+      const { data: memberRows, error: memberError } = await supabase
+        .from('family_members')
+        .select('id, family_id, name, role')
+        .order('name');
+
+      if (memberError) throw memberError;
+      if (!memberRows?.length) {
+        throw new Error('Anggota keluarga belum terdaftar di database.');
+      }
+
+      const currentFamilyId = memberRows[0].family_id;
+      setFamilyId(currentFamilyId);
+      setMembers(memberRows);
+
+      const [
+        categoryResult,
+        transactionResult,
+        budgetResult,
+        goalResult,
+        debtResult,
+      ] = await Promise.all([
+        supabase
+          .from('categories')
+          .select('*')
+          .eq('family_id', currentFamilyId)
+          .order('name'),
+        supabase
+          .from('transactions')
+          .select('*')
+          .eq('family_id', currentFamilyId)
+          .order('transaction_date', { ascending: false }),
+        supabase
+          .from('budgets')
+          .select('*')
+          .eq('family_id', currentFamilyId)
+          .order('month', { ascending: false }),
+        supabase
+          .from('savings_goals')
+          .select('*')
+          .eq('family_id', currentFamilyId)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('debts')
+          .select('*')
+          .eq('family_id', currentFamilyId)
+          .order('created_at', { ascending: false }),
+      ]);
+
+      if (categoryResult.error) throw categoryResult.error;
+      if (transactionResult.error) throw transactionResult.error;
+      if (budgetResult.error) throw budgetResult.error;
+      if (goalResult.error) throw goalResult.error;
+      if (debtResult.error) throw debtResult.error;
+
+      setCategories(categoryResult.data || []);
+      setTransactions(transactionResult.data || []);
+      setBudgets(budgetResult.data || []);
+      setGoals(goalResult.data || []);
+      setDebts(debtResult.data || []);
+
+      setForm((old) => ({
+        ...old,
+        category_id:
+          old.category_id ||
+          categoryResult.data?.find((c) => c.type === 'expense')?.id ||
+          '',
+        member_id: old.member_id || memberRows[0]?.id || '',
+      }));
+    } catch (error) {
+      setNotice(error.message || 'Gagal mengambil data dari server.');
+    } finally {
+      setBusy(false);
+    }
+  }, [session]);
+
+  useEffect(() => {
+    if (session) loadData();
+  }, [session, loadData]);
+
+  // Segarkan data berkala agar perubahan dari perangkat lain ikut terlihat.
+  useEffect(() => {
+    if (!session) return;
+    const timer = setInterval(() => loadData(), 15000);
+    return () => clearInterval(timer);
+  }, [session, loadData]);
+
+  const login = async (event) => {
+    event.preventDefault();
+    setLoginError('');
+
+    if (!/^\d{6,12}$/.test(pin)) {
+      setLoginError('PIN harus terdiri dari 6–12 angka.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        'family-login',
+        { body: { pin } }
+      );
+
+      if (error) throw error;
+      if (!data?.access_token || !data?.refresh_token) {
+        throw new Error(data?.error || 'Login gagal. Periksa PIN.');
+      }
+
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
+      });
+
+      if (sessionError) throw sessionError;
+      setPin('');
+    } catch (error) {
+      setLoginError(
+        error.message || 'Tidak bisa login. Periksa koneksi dan PIN.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const logout = async () => {
+    await supabase.auth.signOut();
+    setFamilyId(null);
+    setTransactions([]);
+    setBudgets([]);
+    setGoals([]);
+    setDebts([]);
+  };
+
+  const monthTransactions = useMemo(
+    () =>
+      transactions.filter(
+        (item) => item.transaction_date?.slice(0, 7) === month
+      ),
+    [transactions, month]
+  );
+
+  const income = monthTransactions
+    .filter((item) => item.type === 'income')
+    .reduce((sum, item) => sum + Number(item.amount), 0);
+
+  const expense = monthTransactions
+    .filter((item) => item.type === 'expense')
+    .reduce((sum, item) => sum + Number(item.amount), 0);
+
+  const categoryName = (id) =>
+    categories.find((item) => item.id === id)?.name || 'Lainnya';
+
+  const memberName = (id) =>
+    members.find((item) => item.id === id)?.name || 'Keluarga';
+
+  const saveTransaction = async (event) => {
+    event.preventDefault();
+    setNotice('');
+
+    if (!familyId || !form.amount || Number(form.amount) <= 0) {
+      setNotice('Isi nominal transaksi dengan benar.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      let receiptPath = null;
+
+      if (receipt) {
+        const safeName = receipt.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const path = `${familyId}/${crypto.randomUUID()}-${safeName}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from('receipts')
+          .upload(path, receipt, {
+            contentType: receipt.type || 'application/octet-stream',
+            upsert: false,
+          });
+
+        if (uploadError) throw uploadError;
+        receiptPath = path;
+      }
+
+      const { error } = await supabase.from('transactions').insert({
+        family_id: familyId,
+        type: form.type,
+        amount: Number(form.amount),
+        transaction_date: form.date,
+        category_id: form.category_id || null,
+        member_id: form.member_id || null,
+        description: form.description.trim() || null,
+        receipt_path: receiptPath,
+      });
+
+      if (error) throw error;
+
+      setForm({
+        ...initialTransaction,
+        member_id: members[0]?.id || '',
+        category_id:
+          categories.find((c) => c.type === 'expense')?.id || '',
+      });
+      setReceipt(null);
+      setOcrMessage('');
+      setNotice('Transaksi berhasil disimpan.');
+      await loadData();
+      setTab('transactions');
+    } catch (error) {
+      setNotice(error.message || 'Gagal menyimpan transaksi.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteTransaction = async (id) => {
+    if (!confirm('Hapus transaksi ini?')) return;
+
+    const { error } = await supabase
+      .from('transactions')
+      .delete()
+      .eq('id', id);
+
+    if (error) setNotice(error.message);
+    else {
+      setNotice('Transaksi dihapus.');
+      loadData();
+    }
+  };
+
+  const readReceipt = async (file) => {
+    setReceipt(file);
+    setOcrMessage('Sedang membaca nominal struk…');
+
+    try {
+      const result = await Tesseract.recognize(file, 'ind+eng');
+      const lines = result.data.text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+
+      const candidates = lines
+        .filter((line) => /total|jumlah|grand total|tunai|cash/i.test(line))
+        .map((line) => {
+          const numbers = line.match(/\d[\d.,]*/g) || [];
+          return numbers.length ? numbers[numbers.length - 1] : '';
+        })
+        .map((value) => Number(value.replace(/[.,]/g, '')))
+        .filter((value) => Number.isFinite(value) && value > 0);
+
+      if (candidates.length) {
+        setForm((old) => ({ ...old, amount: String(candidates[0]) }));
+        setOcrMessage(
+          `Nominal terbaca: ${money(candidates[0])}. Periksa kembali sebelum menyimpan.`
+        );
+      } else {
+        setOcrMessage(
+          'Nominal belum terdeteksi. Silakan isi nominal secara manual.'
+        );
+      }
+    } catch {
+      setOcrMessage('OCR gagal membaca struk. Isi nominal secara manual.');
+    }
+  };
+
+  const saveBudget = async (event) => {
+    event.preventDefault();
+    if (!familyId || !budgetForm.amount) return;
+
+    setBusy(true);
+    const { error } = await supabase.from('budgets').insert({
+      family_id: familyId,
+      category_id: budgetForm.category_id || null,
+      month: `${month}-01`,
+      amount: Number(budgetForm.amount),
+    });
+    setBusy(false);
+
+    if (error) setNotice(error.message);
+    else {
+      setBudgetForm({ category_id: '', amount: '' });
+      setNotice('Anggaran berhasil disimpan.');
+      loadData();
+    }
+  };
+
+  const saveGoal = async (event) => {
+    event.preventDefault();
+    if (!familyId || !goalForm.name || !goalForm.target_amount) return;
+
+    setBusy(true);
+    const { error } = await supabase.from('savings_goals').insert({
+      family_id: familyId,
+      name: goalForm.name,
+      target_amount: Number(goalForm.target_amount),
+      saved_amount: Number(goalForm.saved_amount || 0),
+      target_date: goalForm.target_date || null,
+    });
+    setBusy(false);
+
+    if (error) setNotice(error.message);
+    else {
+      setGoalForm({
+        name: '',
+        target_amount: '',
+        saved_amount: '',
+        target_date: '',
+      });
+      setNotice('Target tabungan berhasil disimpan.');
+      loadData();
+    }
+  };
+
+  const saveDebt = async (event) => {
+    event.preventDefault();
+    if (!familyId || !debtForm.person_name || !debtForm.amount) return;
+
+    setBusy(true);
+    const amount = Number(debtForm.amount);
+    const { error } = await supabase.from('debts').insert({
+      family_id: familyId,
+      person_name: debtForm.person_name,
+      type: debtForm.type,
+      amount,
+      remaining_amount: Number(debtForm.remaining_amount || amount),
+      description: debtForm.description || null,
+      due_date: debtForm.due_date || null,
+      status: 'open',
+    });
+    setBusy(false);
+
+    if (error) setNotice(error.message);
+    else {
+      setDebtForm({
+        person_name: '',
+        type: 'debt',
+        amount: '',
+        remaining_amount: '',
+        description: '',
+        due_date: '',
+      });
+      setNotice('Utang/piutang berhasil disimpan.');
+      loadData();
+    }
+  };
+
+  const removeRecord = async (table, id) => {
+    if (!confirm('Yakin ingin menghapus data ini?')) return;
+    const { error } = await supabase.from(table).delete().eq('id', id);
+    if (error) setNotice(error.message);
+    else {
+      setNotice('Data berhasil dihapus.');
+      loadData();
+    }
+  };
+
+  if (checkingSession) {
+    return <main className="app-shell"><p>Memeriksa sesi keluarga…</p></main>;
+  }
+
+  if (!session) {
+    return (
+      <main className="app-shell">
+        <section className="panel login-panel">
+          <h1>Family Finance</h1>
+          <p>Catatan keuangan keluarga</p>
+          <form onSubmit={login}>
+            <label htmlFor="family-pin">PIN keluarga</label>
+            <input
+              id="family-pin"
+              type="password"
+              inputMode="numeric"
+              autoComplete="current-password"
+              maxLength={12}
+              value={pin}
+              onChange={(event) =>
+                setPin(event.target.value.replace(/\D/g, ''))
+              }
+              placeholder="Masukkan PIN"
+            />
+            {loginError && <p className="error">{loginError}</p>}
+            <button disabled={busy} type="submit">
+              {busy ? 'Memeriksa…' : 'Masuk'}
+            </button>
+          </form>
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <main className="app-shell">
+      <header className="app-header">
+        <div>
+          <h1>Family Finance</h1>
+          <p>Keuangan keluarga dalam satu tempat</p>
+        </div>
+        <button className="secondary" onClick={logout}>Keluar</button>
+      </header>
+
+      {notice && (
+        <div className="notice">
+          {notice}
+          <button
+            className="text-button"
+            onClick={() => setNotice('')}
+            aria-label="Tutup pemberitahuan"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      <nav className="tabs">
+        {[
+          ['home', 'Ringkasan'],
+          ['transactions', 'Transaksi'],
+          ['reports', 'Laporan'],
+          ['budgets', 'Anggaran'],
+          ['goals', 'Tabungan'],
+          ['debts', 'Utang/piutang'],
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            className={tab === key ? 'active' : 'secondary'}
+            onClick={() => setTab(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      <section className="month-picker">
+        <label htmlFor="month">Bulan laporan</label>
+        <input
+          id="month"
+          type="month"
+          value={month}
+          onChange={(event) => setMonth(event.target.value)}
+        />
+        <button className="secondary" onClick={loadData}>
+          Muat ulang
+        </button>
+      </section>
+
+      {busy && <p className="muted">Memproses…</p>}
+
+      {tab === 'home' && (
+        <>
+          <section className="summary-grid">
+            <article className="panel">
+              <span>Pemasukan</span>
+              <strong className="income">{money(income)}</strong>
+            </article>
+            <article className="panel">
+              <span>Pengeluaran</span>
+              <strong className="expense">{money(expense)}</strong>
+            </article>
+            <article className="panel">
+              <span>Selisih</span>
+              <strong>{money(income - expense)}</strong>
+            </article>
+          </section>
+
+          <section className="panel">
+            <h2>Anggota keluarga</h2>
+            <div className="member-list">
+              {members
+                .filter((member) => member.name !== 'Keluarga')
+                .map((member) => (
+                  <span className="member-chip" key={member.id}>
+                    {member.name}
+                  </span>
+                ))}
+            </div>
+          </section>
+
+          <section className="panel">
+            <h2>Transaksi terbaru</h2>
+            {transactions.slice(0, 5).map((item) => (
+              <div className="record-row" key={item.id}>
+                <div>
+                  <strong>{item.description || categoryName(item.category_id)}</strong>
+                  <small>
+                    {item.transaction_date} · {memberName(item.member_id)}
+                  </small>
+                </div>
+                <strong className={item.type === 'income' ? 'income' : 'expense'}>
+                  {item.type === 'income' ? '+' : '−'}{money(item.amount)}
+                </strong>
+              </div>
+            ))}
+            {!transactions.length && <p className="muted">Belum ada transaksi.</p>}
+          </section>
+        </>
+      )}
+
+      {tab === 'transactions' && (
+        <>
+          <section className="panel">
+            <h2>Tambah transaksi</h2>
+            <form onSubmit={saveTransaction} className="form-grid">
+              <label>
+                Jenis
+                <select
+                  value={form.type}
+                  onChange={(event) => {
+                    const type = event.target.value;
+                    setForm({
+                      ...form,
+                      type,
+                      category_id:
+                        categories.find((item) => item.type === type)?.id || '',
+                    });
+                  }}
+                >
+                  <option value="expense">Pengeluaran</option>
+                  <option value="income">Pemasukan</option>
+                </select>
+              </label>
+
+              <label>
+                Nominal (Rp)
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={form.amount}
+                  onChange={(event) =>
+                    setForm({ ...form, amount: event.target.value })
+                  }
+                  placeholder="Contoh: 50000"
+                />
+              </label>
+
+              <label>
+                Tanggal
+                <input
+                  type="date"
+                  required
+                  value={form.date}
+                  onChange={(event) =>
+                    setForm({ ...form, date: event.target.value })
+                  }
+                />
+              </label>
+
+              <label>
+                Kategori
+                <select
+                  value={form.category_id}
+                  onChange={(event) =>
+                    setForm({ ...form, category_id: event.target.value })
+                  }
+                >
+                  <option value="">Pilih kategori</option>
+                  {categories
+                    .filter((item) => item.type === form.type)
+                    .map((item) => (
+                      <option value={item.id} key={item.id}>{item.name}</option>
+                    ))}
+                </select>
+              </label>
+
+              <label>
+                Dicatat untuk
+                <select
+                  value={form.member_id}
+                  onChange={(event) =>
+                    setForm({ ...form, member_id: event.target.value })
+                  }
+                >
+                  {members.map((item) => (
+                    <option value={item.id} key={item.id}>{item.name}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                Keterangan
+                <input
+                  value={form.description}
+                  onChange={(event) =>
+                    setForm({ ...form, description: event.target.value })
+                  }
+                  placeholder="Contoh: Belanja mingguan"
+                />
+              </label>
+
+              <label className="full-width">
+                Foto struk (opsional)
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) readReceipt(file);
+                  }}
+                />
+              </label>
+              {ocrMessage && <p className="muted full-width">{ocrMessage}</p>}
+
+              <button disabled={busy} type="submit" className="full-width">
+                Simpan transaksi
+              </button>
+            </form>
+          </section>
+
+          <section className="panel">
+            <h2>Riwayat transaksi</h2>
+            {transactions.map((item) => (
+              <div className="record-row" key={item.id}>
+                <div>
+                  <strong>{item.description || categoryName(item.category_id)}</strong>
+                  <small>
+                    {item.transaction_date} · {categoryName(item.category_id)} ·{' '}
+                    {memberName(item.member_id)}
+                  </small>
+                </div>
+                <div className="record-actions">
+                  <strong className={item.type === 'income' ? 'income' : 'expense'}>
+                    {money(item.amount)}
+                  </strong>
+                  <button
+                    className="danger small-button"
+                    onClick={() => deleteTransaction(item.id)}
+                  >
+                    Hapus
+                  </button>
+                </div>
+              </div>
+            ))}
+            {!transactions.length && <p className="muted">Belum ada transaksi.</p>}
+          </section>
+        </>
+      )}
+
+      {tab === 'reports' && (
+        <section className="panel">
+          <h2>Laporan {month}</h2>
+          <div className="report-line">
+            <span>Total pemasukan</span><strong className="income">{money(income)}</strong>
+          </div>
+          <div className="report-line">
+            <span>Total pengeluaran</span><strong className="expense">{money(expense)}</strong>
+          </div>
+          <div className="report-line">
+            <span>Saldo bersih</span><strong>{money(income - expense)}</strong>
+          </div>
+          <h3>Pengeluaran per kategori</h3>
+          {categories
+            .filter((category) => category.type === 'expense')
+            .map((category) => {
+              const total = monthTransactions
+                .filter(
+                  (item) =>
+                    item.type === 'expense' &&
+                    item.category_id === category.id
+                )
+                .reduce((sum, item) => sum + Number(item.amount), 0);
+
+              return total > 0 ? (
+                <div className="report-line" key={category.id}>
+                  <span>{category.name}</span><strong>{money(total)}</strong>
+                </div>
+              ) : null;
+            })}
+        </section>
+      )}
+
+      {tab === 'budgets' && (
+        <>
+          <section className="panel">
+            <h2>Tambah anggaran bulanan</h2>
+            <form onSubmit={saveBudget} className="form-grid">
+              <label>
+                Kategori
+                <select
+                  value={budgetForm.category_id}
+                  onChange={(event) =>
+                    setBudgetForm({ ...budgetForm, category_id: event.target.value })
+                  }
+                >
+                  <option value="">Semua kategori</option>
+                  {categories
+                    .filter((item) => item.type === 'expense')
+                    .map((item) => (
+                      <option value={item.id} key={item.id}>{item.name}</option>
+                    ))}
+                </select>
+              </label>
+              <label>
+                Batas anggaran (Rp)
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={budgetForm.amount}
+                  onChange={(event) =>
+                    setBudgetForm({ ...budgetForm, amount: event.target.value })
+                  }
+                />
+              </label>
+              <button type="submit" disabled={busy}>Simpan anggaran</button>
+            </form>
+          </section>
+          <section className="panel">
+            <h2>Daftar anggaran</h2>
+            {budgets
+              .filter((item) => item.month?.slice(0, 7) === month)
+              .map((item) => {
+                const used = monthTransactions
+                  .filter(
+                    (transaction) =>
+                      transaction.type === 'expense' &&
+                      (!item.category_id ||
+                        transaction.category_id === item.category_id)
+                  )
+                  .reduce((sum, transaction) => sum + Number(transaction.amount), 0);
+
+                return (
+                  <div className="record-row" key={item.id}>
+                    <div>
+                      <strong>
+                        {item.category_id
+                          ? categoryName(item.category_id)
+                          : 'Semua kategori'}
+                      </strong>
+                      <small>Terpakai: {money(used)} dari {money(item.amount)}</small>
+                    </div>
+                    <div className="record-actions">
+                      <strong>{money(item.amount)}</strong>
+                      <button
+                        className="danger small-button"
+                        onClick={() => removeRecord('budgets', item.id)}
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            {!budgets.length && <p className="muted">Belum ada anggaran.</p>}
+          </section>
+        </>
+      )}
+
+      {tab === 'goals' && (
+        <>
+          <section className="panel">
+            <h2>Buat target tabungan</h2>
+            <form onSubmit={saveGoal} className="form-grid">
+              <label>
+                Nama target
+                <input
+                  required
+                  value={goalForm.name}
+                  onChange={(event) =>
+                    setGoalForm({ ...goalForm, name: event.target.value })
+                  }
+                  placeholder="Contoh: Dana liburan"
+                />
+              </label>
+              <label>
+                Target (Rp)
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={goalForm.target_amount}
+                  onChange={(event) =>
+                    setGoalForm({ ...goalForm, target_amount: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Sudah terkumpul (Rp)
+                <input
+                  type="number"
+                  min="0"
+                  value={goalForm.saved_amount}
+                  onChange={(event) =>
+                    setGoalForm({ ...goalForm, saved_amount: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Target tanggal (opsional)
+                <input
+                  type="date"
+                  value={goalForm.target_date}
+                  onChange={(event) =>
+                    setGoalForm({ ...goalForm, target_date: event.target.value })
+                  }
+                />
+              </label>
+              <button type="submit" disabled={busy}>Simpan target</button>
+            </form>
+          </section>
+          <section className="panel">
+            <h2>Target tabungan keluarga</h2>
+            {goals.map((goal) => {
+              const percent = goal.target_amount
+                ? Math.min(100, (goal.saved_amount / goal.target_amount) * 100)
+                : 0;
+              return (
+                <div className="goal-item" key={goal.id}>
+                  <div className="record-row">
+                    <strong>{goal.name}</strong>
+                    <button
+                      className="danger small-button"
+                      onClick={() => removeRecord('savings_goals', goal.id)}
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                  <p>{money(goal.saved_amount)} dari {money(goal.target_amount)}</p>
+                  <progress value={percent} max="100" />
+                  <small>{Math.round(percent)}% tercapai</small>
+                </div>
+              );
+            })}
+            {!goals.length && <p className="muted">Belum ada target tabungan.</p>}
+          </section>
+        </>
+      )}
+
+      {tab === 'debts' && (
+        <>
+          <section className="panel">
+            <h2>Catat utang/piutang</h2>
+            <form onSubmit={saveDebt} className="form-grid">
+              <label>
+                Nama orang
+                <input
+                  required
+                  value={debtForm.person_name}
+                  onChange={(event) =>
+                    setDebtForm({ ...debtForm, person_name: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Jenis
+                <select
+                  value={debtForm.type}
+                  onChange={(event) =>
+                    setDebtForm({ ...debtForm, type: event.target.value })
+                  }
+                >
+                  <option value="debt">Utang keluarga</option>
+                  <option value="receivable">Piutang keluarga</option>
+                </select>
+              </label>
+              <label>
+                Nominal awal (Rp)
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={debtForm.amount}
+                  onChange={(event) =>
+                    setDebtForm({
+                      ...debtForm,
+                      amount: event.target.value,
+                      remaining_amount: event.target.value,
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Sisa (Rp)
+                <input
+                  type="number"
+                  min="0"
+                  value={debtForm.remaining_amount}
+                  onChange={(event) =>
+                    setDebtForm({ ...debtForm, remaining_amount: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Jatuh tempo (opsional)
+                <input
+                  type="date"
+                  value={debtForm.due_date}
+                  onChange={(event) =>
+                    setDebtForm({ ...debtForm, due_date: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Keterangan
+                <input
+                  value={debtForm.description}
+                  onChange={(event) =>
+                    setDebtForm({ ...debtForm, description: event.target.value })
+                  }
+                />
+              </label>
+              <button type="submit" disabled={busy}>Simpan</button>
+            </form>
+          </section>
+          <section className="panel">
+            <h2>Daftar utang/piutang</h2>
+            {debts.map((item) => (
+              <div className="record-row" key={item.id}>
+                <div>
+                  <strong>{item.person_name}</strong>
+                  <small>
+                    {item.type === 'debt' ? 'Utang' : 'Piutang'} · Sisa{' '}
+                    {money(item.remaining_amount)}
+                  </small>
+                </div>
+                <div className="record-actions">
+                  <strong>{money(item.amount)}</strong>
+                  <button
+                    className="danger small-button"
+                    onClick={() => removeRecord('debts', item.id)}
+                  >
+                    Hapus
+                  </button>
+                </div>
+              </div>
+            ))}
+            {!debts.length && <p className="muted">Belum ada catatan.</p>}
+          </section>
+        </>
+      )}
+
+      <footer className="app-footer">
+        <span>Family Finance · Data tersimpan di Supabase</span>
+      </footer>
+    </main>
+  );
 }
-function Transactions({items,onDelete}){return <div className="transactions">{items.length===0?<p className="muted empty">Belum ada transaksi di bulan ini.</p>:items.map(t=><div className="tx" key={t.id}><div className={`txIcon ${t.type}`}><ReceiptText size={19}/></div><div className="txInfo"><b>{t.note||t.category}</b><span>{t.category} · {t.member} · {t.date}</span></div><div className="txAmount"><b className={t.type==='income'?'green':'red'}>{t.type==='income'?'+':'−'}{money(t.amount)}</b><button onClick={()=>onDelete(t.id)} aria-label="Hapus transaksi"><Trash2 size={14}/></button></div></div>)}</div>}
